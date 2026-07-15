@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="스마트전장개발팀 초과근무 취합" />
+  <title>초과근무 취합</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">SMART ELECTRICAL DEVELOPMENT TEAM</p>
+        <h1>초과근무 취합</h1>
+        <p class="subtitle">초과근무 당일 사유와 시간을 등록해 주세요.</p>
+      </div>
+      <div id="todayBadge" class="today-badge"></div>
+    </header>
+
+    <nav class="tabs" aria-label="화면 선택">
+      <button class="tab active" data-tab="submitPanel">초과근무 등록</button>
+      <button class="tab" data-tab="summaryPanel">일일 취합 현황</button>
+    </nav>
+
+    <section id="submitPanel" class="panel active">
+      <form id="overtimeForm" class="card">
+        <div class="form-grid">
+          <label>
+            <span>성명</span>
+            <select id="employeeName" required>
+              <option value="">선택해 주세요</option>
+            </select>
+          </label>
+
+          <label>
+            <span>초과근무 일자</span>
+            <input id="workDate" type="date" required />
+          </label>
+
+          <label>
+            <span>시작 시간</span>
+            <input id="startTime" type="time" required />
+          </label>
+
+          <label>
+            <span>종료 시간</span>
+            <input id="endTime" type="time" required />
+          </label>
+
+          <label class="full">
+            <span>초과근무 시간</span>
+            <div class="duration-box">
+              <strong id="durationText">0시간 0분</strong>
+              <small>시작·종료 시간을 입력하면 자동 계산됩니다.</small>
+            </div>
+          </label>
+
+          <label class="full">
+            <span>초과근무 사유</span>
+            <textarea
+              id="reason"
+              rows="5"
+              maxlength="500"
+              placeholder="예: 현장 대응 자료 작성 및 시험 결과 정리"
+              required
+            ></textarea>
+            <small class="counter"><span id="reasonCount">0</span>/500</small>
+          </label>
+        </div>
+
+        <div class="notice">
+          같은 성명과 날짜로 다시 제출하면 기존 내용이 수정됩니다.
+        </div>
+
+        <button id="submitButton" class="primary-button" type="submit">
+          등록하기
+        </button>
+        <p id="formMessage" class="message" role="status"></p>
+      </form>
+    </section>
+
+    <section id="summaryPanel" class="panel">
+      <div class="card">
+        <div class="summary-toolbar">
+          <label>
+            <span>조회 날짜</span>
+            <input id="summaryDate" type="date" />
+          </label>
+          <div class="toolbar-buttons">
+            <button id="refreshButton" class="secondary-button" type="button">새로고침</button>
+            <button id="csvButton" class="secondary-button" type="button">CSV 다운로드</button>
+          </div>
+        </div>
+
+        <div class="summary-cards">
+          <article>
+            <span>제출 인원</span>
+            <strong id="submittedCount">0명</strong>
+          </article>
+          <article>
+            <span>미제출 인원</span>
+            <strong id="missingCount">0명</strong>
+          </article>
+          <article>
+            <span>총 초과근무</span>
+            <strong id="totalHours">0시간</strong>
+          </article>
+        </div>
+
+        <div class="status-section">
+          <h2>제출 상태</h2>
+          <div id="memberStatus" class="member-status"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>성명</th>
+                <th>일자</th>
+                <th>시간</th>
+                <th>초과근무</th>
+                <th>사유</th>
+                <th>등록 시각</th>
+              </tr>
+            </thead>
+            <tbody id="summaryBody">
+              <tr>
+                <td colspan="6" class="empty">조회할 날짜를 선택해 주세요.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="summaryMessage" class="message" role="status"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
