@@ -1,2 +1,283 @@
-const MEMBERS=["김동욱","서민진","정유석","장동호","이다연","장래홍","조예은","김형섭"];const $=s=>document.querySelector(s);const cfg=window.APP_CONFIG||{};const db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);let dailyRows=[],weekRows=[];function ds(d=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}function D(s){return new Date(s+"T00:00:00+09:00")}function fd(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}function range(s){let d=D(s),n=d.getDay(),m=new Date(d);m.setDate(d.getDate()+(n===0?-6:1-n));let e=new Date(m);e.setDate(m.getDate()+6);return{start:fd(m),end:fd(e)}}function mins(a,b){if(!a||!b)return 0;let[x,y]=a.split(":").map(Number),[u,v]=b.split(":").map(Number),z=u*60+v-x*60-y;return z<0?z+1440:z}function dur(m){m=Number(m||0);return Math.floor(m/60)+"시간"+(m%60?" "+m%60+"분":"")}function esc(v=""){return String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}function msg(el,t,c=""){el.textContent=t;el.className="msg "+c}function weekday(s){return new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",weekday:"short"}).format(D(s))}function init(){let t=ds();$("#date").value=t;$("#date").max=t;$("#dailyDate").value=t;$("#weekDate").value=t;$("#todayBadge").textContent=t;MEMBERS.forEach(n=>$("#name").insertAdjacentHTML("beforeend",`<option>${n}</option>`));bind();renderStatus([]);renderMembers([])}function bind(){document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("#"+b.dataset.panel).classList.add("active");if(b.dataset.panel==="dailyPanel")loadDaily();if(b.dataset.panel==="weeklyPanel")loadWeek()});["#start","#end"].forEach(s=>$(s).oninput=()=>$("#duration").textContent=dur(mins($("#start").value,$("#end").value)));$("#form").onsubmit=save;$("#dailyDate").onchange=loadDaily;$("#weekDate").onchange=loadWeek;$("#prevWeek").onclick=()=>move(-1);$("#nextWeek").onclick=()=>move(1);$("#thisWeek").onclick=()=>{$("#weekDate").value=ds();loadWeek()};$("#dailyCsv").onclick=()=>csv(dailyRows,"초과근무_일일_"+$("#dailyDate").value+".csv");$("#weeklyCsv").onclick=()=>{let r=range($("#weekDate").value);csv(weekRows,`초과근무_주간_${r.start}_${r.end}.csv`)}}function move(n){let d=D($("#weekDate").value);d.setDate(d.getDate()+n*7);$("#weekDate").value=fd(d);loadWeek()}async function save(e){e.preventDefault();let m=mins($("#start").value,$("#end").value);if(!m)return msg($("#formMsg"),"시간을 확인해 주세요.","error");let p={employee_name:$("#name").value,work_date:$("#date").value,start_time:$("#start").value,end_time:$("#end").value,overtime_minutes:m,reason:$("#reason").value.trim(),updated_at:new Date().toISOString()};let{error}=await db.from("overtime_records").upsert(p,{onConflict:"employee_name,work_date"});if(error)return msg($("#formMsg"),error.message,"error");msg($("#formMsg"),"등록되었습니다.","success");$("#start").value=$("#end").value=$("#reason").value="";$("#duration").textContent="0시간"}async function loadDaily(){let d=$("#dailyDate").value,{data,error}=await db.from("overtime_records").select("*").eq("work_date",d).order("employee_name");if(error)return msg($("#dailyMsg"),error.message,"error");dailyRows=data||[];let total=dailyRows.reduce((a,r)=>a+Number(r.overtime_minutes),0);$("#submitted").textContent=dailyRows.length+"명";$("#missing").textContent=MEMBERS.length-dailyRows.length+"명";$("#dailyTotal").textContent=dur(total);renderStatus(dailyRows.map(r=>r.employee_name));$("#dailyBody").innerHTML=dailyRows.length?dailyRows.map(r=>`<tr><td><b>${esc(r.employee_name)}</b></td><td>${r.work_date}</td><td>${r.start_time.slice(0,5)}~${r.end_time.slice(0,5)}</td><td>${dur(r.overtime_minutes)}</td><td class="reason">${esc(r.reason)}</td><td><button class="delete" onclick="del(${r.id},'daily')">삭제</button></td></tr>`).join(""):`<tr><td colspan="6">등록 내역이 없습니다.</td></tr>`}function renderStatus(done){$("#status").innerHTML=MEMBERS.map(n=>`<span class="chip ${done.includes(n)?"done":""}">${n} ${done.includes(n)?"✓ 제출":"미제출"}</span>`).join("")}async function loadWeek(){let r=range($("#weekDate").value);$("#weekRange").textContent=r.start+" ~ "+r.end;let{data,error}=await db.from("overtime_records").select("*").gte("work_date",r.start).lte("work_date",r.end).order("work_date").order("employee_name");if(error)return msg($("#weekMsg"),error.message,"error");weekRows=data||[];$("#weekTotal").textContent=dur(weekRows.reduce((a,r)=>a+Number(r.overtime_minutes),0));renderMembers(weekRows);$("#weekBody").innerHTML=weekRows.length?weekRows.map(r=>`<tr><td><b>${weekday(r.work_date)}</b></td><td>${esc(r.employee_name)}</td><td>${r.work_date}</td><td>${r.start_time.slice(0,5)}~${r.end_time.slice(0,5)}</td><td>${dur(r.overtime_minutes)}</td><td class="reason">${esc(r.reason)}</td><td><button class="delete" onclick="del(${r.id},'week')">삭제</button></td></tr>`).join(""):`<tr><td colspan="7">이번 주 등록 내역이 없습니다.</td></tr>`}function renderMembers(rows){let t=Object.fromEntries(MEMBERS.map(n=>[n,0]));rows.forEach(r=>t[r.employee_name]+=Number(r.overtime_minutes));$("#memberTotals").innerHTML=MEMBERS.map(n=>`<article class="membercard">${n}<strong>${dur(t[n])}</strong></article>`).join("")}async function del(id,v){if(!confirm("정말 삭제하시겠습니까?"))return;let{error}=await db.from("overtime_records").delete().eq("id",id);if(error)return alert(error.message);await Promise.all([loadDaily(),loadWeek()])}function csv(rows,name){if(!rows.length)return alert("다운로드할 내역이 없습니다.");let a=[["성명","일자","요일","시작","종료","초과근무(분)","초과근무","사유"],...rows.map(r=>[r.employee_name,r.work_date,weekday(r.work_date),r.start_time.slice(0,5),r.end_time.slice(0,5),r.overtime_minutes,dur(r.overtime_minutes),r.reason])];let s=a.map(x=>x.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("
-"),u=URL.createObjectURL(new Blob(["﻿"+s],{type:"text/csv"})),l=document.createElement("a");l.href=u;l.download=name;l.click();URL.revokeObjectURL(u)}init();
+const TEAM_MEMBERS = [
+  "김동욱",
+  "서민진",
+  "정유석",
+  "장동호",
+  "이다연",
+  "장래홍",
+  "조예은",
+  "김형섭"
+];
+
+const config = window.APP_CONFIG || {};
+const isConfigured =
+  config.SUPABASE_URL &&
+  config.SUPABASE_ANON_KEY &&
+  !config.SUPABASE_URL.includes("YOUR_PROJECT_ID") &&
+  !config.SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY");
+
+const db = isConfigured
+  ? window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY)
+  : null;
+
+const $ = (selector) => document.querySelector(selector);
+const employeeName = $("#employeeName");
+const workDate = $("#workDate");
+const startTime = $("#startTime");
+const endTime = $("#endTime");
+const reason = $("#reason");
+const durationText = $("#durationText");
+const formMessage = $("#formMessage");
+const summaryDate = $("#summaryDate");
+const summaryBody = $("#summaryBody");
+const summaryMessage = $("#summaryMessage");
+
+function getKoreaDateString() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+function formatKoreanDate(dateString) {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short"
+  }).format(new Date(`${dateString}T00:00:00+09:00`));
+}
+
+function minutesBetween(start, end) {
+  if (!start || !end) return 0;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  let minutes = eh * 60 + em - (sh * 60 + sm);
+  if (minutes < 0) minutes += 24 * 60;
+  return minutes;
+}
+
+function durationLabel(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return `${hours}시간 ${mins}분`;
+}
+
+function setMessage(element, text, type = "") {
+  element.textContent = text;
+  element.className = `message ${type}`.trim();
+}
+
+function escapeHtml(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function initialize() {
+  const today = getKoreaDateString();
+  workDate.value = today;
+  workDate.max = today;
+  summaryDate.value = today;
+  $("#todayBadge").textContent = formatKoreanDate(today);
+
+  TEAM_MEMBERS.forEach((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    employeeName.appendChild(option);
+  });
+
+  renderMemberStatus([]);
+  bindEvents();
+
+  if (!isConfigured) {
+    setMessage(
+      formMessage,
+      "config.js에 Supabase URL과 Key를 입력해야 저장 기능이 활성화됩니다.",
+      "error"
+    );
+  }
+}
+
+function bindEvents() {
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((item) => item.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach((item) => item.classList.remove("active"));
+      tab.classList.add("active");
+      $(`#${tab.dataset.tab}`).classList.add("active");
+      if (tab.dataset.tab === "summaryPanel") loadSummary();
+    });
+  });
+
+  [startTime, endTime].forEach((input) => {
+    input.addEventListener("input", () => {
+      durationText.textContent = durationLabel(minutesBetween(startTime.value, endTime.value));
+    });
+  });
+
+  reason.addEventListener("input", () => {
+    $("#reasonCount").textContent = reason.value.length;
+  });
+
+  $("#overtimeForm").addEventListener("submit", submitOvertime);
+  $("#refreshButton").addEventListener("click", loadSummary);
+  summaryDate.addEventListener("change", loadSummary);
+  $("#csvButton").addEventListener("click", downloadCsv);
+}
+
+async function submitOvertime(event) {
+  event.preventDefault();
+
+  if (!db) {
+    setMessage(formMessage, "Supabase 설정을 먼저 완료해 주세요.", "error");
+    return;
+  }
+
+  const minutes = minutesBetween(startTime.value, endTime.value);
+  if (minutes <= 0) {
+    setMessage(formMessage, "시작 시간과 종료 시간을 확인해 주세요.", "error");
+    return;
+  }
+
+  const submitButton = $("#submitButton");
+  submitButton.disabled = true;
+  submitButton.textContent = "등록 중...";
+  setMessage(formMessage, "");
+
+  const payload = {
+    employee_name: employeeName.value,
+    work_date: workDate.value,
+    start_time: startTime.value,
+    end_time: endTime.value,
+    overtime_minutes: minutes,
+    reason: reason.value.trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  const { error } = await db
+    .from("overtime_records")
+    .upsert(payload, { onConflict: "employee_name,work_date" });
+
+  submitButton.disabled = false;
+  submitButton.textContent = "등록하기";
+
+  if (error) {
+    console.error(error);
+    setMessage(formMessage, `등록에 실패했습니다: ${error.message}`, "error");
+    return;
+  }
+
+  setMessage(formMessage, "초과근무 내역이 등록되었습니다.", "success");
+  startTime.value = "";
+  endTime.value = "";
+  reason.value = "";
+  $("#reasonCount").textContent = "0";
+  durationText.textContent = "0시간 0분";
+}
+
+async function loadSummary() {
+  if (!db) {
+    setMessage(summaryMessage, "Supabase 설정을 먼저 완료해 주세요.", "error");
+    return;
+  }
+
+  setMessage(summaryMessage, "불러오는 중...");
+  summaryBody.innerHTML = `<tr><td colspan="6" class="empty">불러오는 중...</td></tr>`;
+
+  const { data, error } = await db
+    .from("overtime_records")
+    .select("*")
+    .eq("work_date", summaryDate.value)
+    .order("employee_name", { ascending: true });
+
+  if (error) {
+    console.error(error);
+    setMessage(summaryMessage, `조회에 실패했습니다: ${error.message}`, "error");
+    summaryBody.innerHTML = `<tr><td colspan="6" class="empty">조회 실패</td></tr>`;
+    return;
+  }
+
+  window.currentSummaryRows = data || [];
+  renderSummary(window.currentSummaryRows);
+  setMessage(summaryMessage, `${formatKoreanDate(summaryDate.value)} 기준입니다.`);
+}
+
+function renderSummary(rows) {
+  const submittedNames = rows.map((row) => row.employee_name);
+  const totalMinutes = rows.reduce((sum, row) => sum + Number(row.overtime_minutes || 0), 0);
+
+  $("#submittedCount").textContent = `${rows.length}명`;
+  $("#missingCount").textContent = `${TEAM_MEMBERS.length - rows.length}명`;
+  $("#totalHours").textContent = durationLabel(totalMinutes);
+  renderMemberStatus(submittedNames);
+
+  if (!rows.length) {
+    summaryBody.innerHTML = `<tr><td colspan="6" class="empty">등록된 초과근무 내역이 없습니다.</td></tr>`;
+    return;
+  }
+
+  summaryBody.innerHTML = rows.map((row) => `
+    <tr>
+      <td><strong>${escapeHtml(row.employee_name)}</strong></td>
+      <td>${escapeHtml(row.work_date)}</td>
+      <td>${escapeHtml(row.start_time?.slice(0, 5))} ~ ${escapeHtml(row.end_time?.slice(0, 5))}</td>
+      <td>${durationLabel(Number(row.overtime_minutes))}</td>
+      <td class="reason-cell">${escapeHtml(row.reason)}</td>
+      <td>${new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(new Date(row.updated_at))}</td>
+    </tr>
+  `).join("");
+}
+
+function renderMemberStatus(submittedNames) {
+  $("#memberStatus").innerHTML = TEAM_MEMBERS.map((name) => {
+    const done = submittedNames.includes(name);
+    return `<span class="member-chip ${done ? "done" : ""}">${name} ${done ? "✓" : "미제출"}</span>`;
+  }).join("");
+}
+
+function downloadCsv() {
+  const rows = window.currentSummaryRows || [];
+  if (!rows.length) {
+    setMessage(summaryMessage, "다운로드할 내역이 없습니다.", "error");
+    return;
+  }
+
+  const headers = ["성명", "일자", "시작 시간", "종료 시간", "초과근무(분)", "초과근무", "사유"];
+  const csvRows = rows.map((row) => [
+    row.employee_name,
+    row.work_date,
+    row.start_time?.slice(0, 5),
+    row.end_time?.slice(0, 5),
+    row.overtime_minutes,
+    durationLabel(Number(row.overtime_minutes)),
+    row.reason
+  ]);
+
+  const csv = [headers, ...csvRows]
+    .map((columns) => columns.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(","))
+    .join("\r\n");
+
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `초과근무_${summaryDate.value}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+initialize();
