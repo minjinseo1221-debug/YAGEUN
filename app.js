@@ -190,7 +190,7 @@ async function loadSummary() {
   }
 
   setMessage(summaryMessage, "불러오는 중...");
-  summaryBody.innerHTML = `<tr><td colspan="6" class="empty">불러오는 중...</td></tr>`;
+  summaryBody.innerHTML = `<tr><td colspan="7" class="empty">불러오는 중...</td></tr>`;
 
   const { data, error } = await db
     .from("overtime_records")
@@ -201,7 +201,7 @@ async function loadSummary() {
   if (error) {
     console.error(error);
     setMessage(summaryMessage, `조회에 실패했습니다: ${error.message}`, "error");
-    summaryBody.innerHTML = `<tr><td colspan="6" class="empty">조회 실패</td></tr>`;
+    summaryBody.innerHTML = `<tr><td colspan="7" class="empty">조회 실패</td></tr>`;
     return;
   }
 
@@ -220,7 +220,7 @@ function renderSummary(rows) {
   renderMemberStatus(submittedNames);
 
   if (!rows.length) {
-    summaryBody.innerHTML = `<tr><td colspan="6" class="empty">등록된 초과근무 내역이 없습니다.</td></tr>`;
+    summaryBody.innerHTML = `<tr><td colspan="7" class="empty">등록된 초과근무 내역이 없습니다.</td></tr>`;
     return;
   }
 
@@ -238,8 +238,54 @@ function renderSummary(rows) {
         hour: "2-digit",
         minute: "2-digit"
       }).format(new Date(row.updated_at))}</td>
+      <td>
+        <button
+          type="button"
+          class="delete-button"
+          data-record-id="${row.id}"
+          data-employee-name="${escapeHtml(row.employee_name)}"
+        >
+          삭제
+        </button>
+      </td>
     </tr>
   `).join("");
+
+  bindDeleteButtons();
+}
+
+function bindDeleteButtons() {
+  document.querySelectorAll(".delete-button").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const recordId = button.dataset.recordId;
+      const employee = button.dataset.employeeName;
+
+      const confirmed = window.confirm(
+        `${employee}님의 초과근무 내역을 정말 삭제하시겠습니까?`
+      );
+
+      if (!confirmed) return;
+
+      button.disabled = true;
+      button.textContent = "삭제 중...";
+
+      const { error } = await db
+        .from("overtime_records")
+        .delete()
+        .eq("id", recordId);
+
+      if (error) {
+        console.error(error);
+        setMessage(summaryMessage, `삭제에 실패했습니다: ${error.message}`, "error");
+        button.disabled = false;
+        button.textContent = "삭제";
+        return;
+      }
+
+      setMessage(summaryMessage, "초과근무 내역이 삭제되었습니다.", "success");
+      await loadSummary();
+    });
+  });
 }
 
 function renderMemberStatus(submittedNames) {
